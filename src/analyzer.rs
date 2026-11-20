@@ -111,7 +111,7 @@ pub fn analyze_log_bytes(bytes: &[u8], top_k: usize) -> AnalysisReport {
         let mean = sum / n_lat as f64;
         let min = aggregated.latencies[0];
         let max = aggregated.latencies[n_lat - 1];
-        let p50 = aggregated.latencies[(n_lat as f64 * 0.50) as usize];
+        let p50 = aggregated.latencies[((n_lat as f64 * 0.50) as usize).min(n_lat - 1)];
         let p90 = aggregated.latencies[((n_lat as f64 * 0.90) as usize).min(n_lat - 1)];
         let p95 = aggregated.latencies[((n_lat as f64 * 0.95) as usize).min(n_lat - 1)];
         let p99 = aggregated.latencies[((n_lat as f64 * 0.99) as usize).min(n_lat - 1)];
@@ -147,5 +147,44 @@ pub fn analyze_log_bytes(bytes: &[u8], top_k: usize) -> AnalysisReport {
         max_latency_ms: max_l,
         top_paths: path_vec,
         top_ips: ip_vec,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_analyze_empty_input() {
+        let report = analyze_log_bytes(b"", 5);
+        assert_eq!(report.total_requests, 0);
+        assert_eq!(report.total_bytes, 0);
+        assert_eq!(report.error_rate_pct, 0.0);
+        assert_eq!(report.p99_latency_ms, 0.0);
+        assert!(report.top_paths.is_empty());
+        assert!(report.top_ips.is_empty());
+    }
+
+    #[test]
+    fn test_analyze_mixed_logs_and_percentiles() {
+        let logs = concat!(
+            r#"{"status": 200, "latency_ms": 10.0, "path": "/api/items", "ip": "10.0.0.1", "bytes": 100}"#, "\n",
+            r#"{"status": 201, "latency_ms": 20.0, "path": "/api/items", "ip": "10.0.0.1", "bytes": 200}"#, "\n",
+            r#"{"status": 404, "latency_ms": 30.0, "path": "/missing", "ip": "10.0.0.2", "bytes": 50}"#, "\n",
+            r#"{"status": 503, "latency_ms": 100.0, "path": "/health", "ip": "10.0.0.3", "bytes": 25}"#, "\n"
+        );
+        let report = analyze_log_bytes(logs.as_bytes(), 2);
+        assert_eq!(report.total_requests, 4);
+        assert_eq!(report.total_bytes, 375);
+        assert_eq!(report.status_2xx, 2);
+        assert_eq!(report.status_4xx, 1);
+        assert_eq!(report.status_5xx, 1);
+        assert!((report.error_rate_pct - 50.0).abs() < 1e-6);
+        assert_eq!(report.min_latency_ms, 10.0);
+        assert_eq!(report.max_latency_ms, 100.0);
+        assert!((report.mean_latency_ms - 40.0).abs() < 1e-6);
+        assert_eq!(report.top_paths.len(), 2);
+        assert_eq!(report.top_paths[0], ("/api/items".to_string(), 2));
+        assert_eq!(report.top_ips[0], ("10.0.0.1".to_string(), 2));
     }
 }
