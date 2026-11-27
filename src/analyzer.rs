@@ -122,12 +122,12 @@ pub fn analyze_log_bytes(bytes: &[u8], top_k: usize) -> AnalysisReport {
 
     // Top K Paths
     let mut path_vec: Vec<(String, u64)> = aggregated.path_counts.into_iter().collect();
-    path_vec.sort_by(|a, b| b.1.cmp(&a.1));
+    path_vec.sort_by_key(|a| std::cmp::Reverse(a.1));
     path_vec.truncate(top_k);
 
     // Top K IPs
     let mut ip_vec: Vec<(String, u64)> = aggregated.ip_counts.into_iter().collect();
-    ip_vec.sort_by(|a, b| b.1.cmp(&a.1));
+    ip_vec.sort_by_key(|a| std::cmp::Reverse(a.1));
     ip_vec.truncate(top_k);
 
     AnalysisReport {
