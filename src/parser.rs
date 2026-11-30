@@ -37,11 +37,16 @@ pub fn parse_log_line(line: &str) -> Option<ParsedLogRecord> {
     if trimmed.starts_with('{') && trimmed.ends_with('}') {
         if let Ok(json_line) = serde_json::from_str::<JsonLogLine>(trimmed) {
             let status = json_line.status.or(json_line.status_code).unwrap_or(200);
-            let latency_ms = json_line
+            let raw_latency = json_line
                 .latency_ms
                 .or(json_line.response_time)
                 .or(json_line.duration_ms)
                 .unwrap_or(0.0);
+            let latency_ms = if raw_latency.is_finite() && raw_latency >= 0.0 {
+                raw_latency
+            } else {
+                0.0
+            };
             let path = json_line
                 .path
                 .or(json_line.uri)
@@ -95,7 +100,10 @@ fn parse_common_log_line(line: &str) -> Option<ParsedLogRecord> {
         return None;
     }
 
-    let status = rem_parts[0].parse::<u16>().unwrap_or(200);
+    let status = rem_parts[0].parse::<u16>().ok()?;
+    if !(100..=599).contains(&status) {
+        return None;
+    }
     let bytes = if rem_parts.len() > 1 {
         rem_parts[1].parse::<u64>().unwrap_or(0)
     } else {
@@ -103,7 +111,8 @@ fn parse_common_log_line(line: &str) -> Option<ParsedLogRecord> {
     };
 
     let latency_ms = if rem_parts.len() > 2 {
-        rem_parts[2].parse::<f64>().unwrap_or(0.0)
+        let val = rem_parts[2].parse::<f64>().unwrap_or(0.0);
+        if val.is_finite() && val >= 0.0 { val } else { 0.0 }
     } else {
         0.0
     };

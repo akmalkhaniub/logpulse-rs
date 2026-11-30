@@ -120,14 +120,14 @@ pub fn analyze_log_bytes(bytes: &[u8], top_k: usize) -> AnalysisReport {
         (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     };
 
-    // Top K Paths
+    // Top K Paths (deterministic tie-breaking by path name)
     let mut path_vec: Vec<(String, u64)> = aggregated.path_counts.into_iter().collect();
-    path_vec.sort_by_key(|a| std::cmp::Reverse(a.1));
+    path_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     path_vec.truncate(top_k);
 
-    // Top K IPs
+    // Top K IPs (deterministic tie-breaking by IP string)
     let mut ip_vec: Vec<(String, u64)> = aggregated.ip_counts.into_iter().collect();
-    ip_vec.sort_by_key(|a| std::cmp::Reverse(a.1));
+    ip_vec.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     ip_vec.truncate(top_k);
 
     AnalysisReport {

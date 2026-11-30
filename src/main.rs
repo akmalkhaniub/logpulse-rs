@@ -1,6 +1,4 @@
-mod analyzer;
-mod parser;
-mod report;
+use logpulse::{analyzer, report};
 
 use std::fs::File;
 use std::io::Write;
